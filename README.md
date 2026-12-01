@@ -59,6 +59,28 @@ flowchart LR
     D --> H["PDF / DOCX Export"]
 ```
 
+### Transcription flow
+
+```mermaid
+sequenceDiagram
+    participant UI as Electron UI
+    participant API as FastAPI (127.0.0.1:8765)
+    participant DB as SQLite
+    participant G as Groq Whisper
+    UI->>API: POST /api/upload (audio)
+    API->>DB: add_record(filename, path, size)
+    API-->>UI: { id }
+    UI->>API: POST /api/transcribe/{id}
+    loop every chunk ≤ 24 MB
+        API->>G: whisper-large-v3-turbo
+        G-->>API: text
+    end
+    UI->>API: GET /api/progress/{id} (polling)
+    API->>DB: update_transcript(id, text)
+    API-->>UI: { transcript }
+    UI->>API: GET /api/export/pdf|docx/{id}
+```
+
 ## How It Works
 
 ### 1. Desktop shell
@@ -172,6 +194,12 @@ pip install -r backend\requirements.txt
 ```
 
 ### 3. Add the API key
+
+The backend looks for `GROQ_API_KEY` in this order:
+
+1. the `GROQ_API_KEY` environment variable
+2. a `.env` bundled into the PyInstaller build (packaged mode)
+3. a `.env` in `SPEECHDETECT_DATA_DIR`, or in `backend/` by default
 
 Create `backend/.env`:
 
@@ -317,6 +345,8 @@ SPEECHDETECT_DATA_DIR=/custom/path
 
 ## Constraints and Notes
 
+> **Security note:** the GitHub Actions workflow writes `GROQ_API_KEY` into `backend/.env`, which PyInstaller then bundles into the installer. Anyone who has the `.exe` can extract that key. That's fine for personal builds, but before distributing publicly, have users enter their own key (or route requests through a proxy you control) instead of shipping yours.
+
 - Internet access is required only for the Groq transcription request
 - The app does not run speech recognition locally; it uses the Groq API
 - Large files are chunked before upload to stay below the Groq size limit
@@ -332,4 +362,4 @@ SPEECHDETECT_DATA_DIR=/custom/path
 
 ## License
 
-ISC
+ISC (as declared in `frontend/package.json`).
